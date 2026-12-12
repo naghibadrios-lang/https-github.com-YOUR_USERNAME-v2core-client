@@ -1,0 +1,31 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+
+# Android
+android/.gradle/
+android/local.properties
+android/**/GeneratedPluginRegistrant.java
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Windows
+windows/flutter/ephemeral/
+*.exe
+*.dll
+*.pdb
+
+# Go / Core binaries
+assets/bin/
+*.aar
+*.jar
+
+# IDE
+.vscode/
+.idea/
