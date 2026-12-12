@@ -5,6 +5,7 @@ enum ProxyProtocol {
   shadowsocks,
   hysteria2,
   tuic,
+  wireguard,
 }
 
 enum ProxyMode {

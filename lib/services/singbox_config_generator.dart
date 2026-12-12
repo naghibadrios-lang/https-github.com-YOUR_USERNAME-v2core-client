@@ -192,6 +192,18 @@ class SingboxConfigGenerator {
           'password': s['password'] ?? '',
           'tls': {'enabled': true, 'server_name': s['sni'] ?? node.server},
         };
+      case ProxyProtocol.wireguard:
+        return {
+          'type': 'wireguard',
+          'tag': tag,
+          'server': node.server,
+          'server_port': node.port,
+          'local_address': s['local_address'],
+          'private_key': s['private_key'],
+          'peer_public_key': s['peer_public_key'],
+          if (s['reserved'] != null) 'reserved': s['reserved'],
+          'mtu': s['mtu'] ?? 1280,
+        };
     }
   }
 

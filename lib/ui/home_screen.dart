@@ -5,6 +5,7 @@ import '../services/core_bridge.dart';
 import '../services/singbox_config_generator.dart';
 import '../services/subscription_service.dart';
 import '../services/uri_parser.dart';
+import '../services/warp_service.dart';
 import 'logs_screen.dart';
 import 'routing_screen.dart';
 
@@ -25,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ProxyMode _mode = ProxyMode.systemProxy;
   RoutingProfile _routing = RoutingProfile.smartBypass;
   bool _isConnected = false;
+  bool _isBusy = false;
   int _tabIndex = 0;
 
   @override
@@ -48,7 +50,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (_selectedNode == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select or import a server node first.')),
+        const SnackBar(content: Text('Please select, import, or generate a server node first.')),
       );
       return;
     }
@@ -73,12 +75,89 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _importFromClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (data?.text == null) return;
-    final parsed = UriParser.parseSubscriptionBody(data!.text!);
+    final text = data!.text!.trim();
+    if (text.startsWith('http://') || text.startsWith('https://')) {
+      await _fetchSubscriptionUrl(text);
+      return;
+    }
+    final parsed = UriParser.parseSubscriptionBody(text);
     if (parsed.isNotEmpty) {
       setState(() {
         _nodes.addAll(parsed);
         _selectedNode ??= parsed.first;
       });
+    }
+  }
+
+  Future<void> _showSubscriptionDialog() async {
+    final ctrl = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Subscription URL'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com/sub/...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Import')),
+        ],
+      ),
+    );
+    if (url != null && url.isNotEmpty) {
+      await _fetchSubscriptionUrl(url);
+    }
+  }
+
+  Future<void> _fetchSubscriptionUrl(String url) async {
+    setState(() => _isBusy = true);
+    try {
+      final nodes = await SubscriptionService.fetchNodes(url);
+      if (mounted) {
+        setState(() {
+          _nodes.addAll(nodes);
+          _selectedNode ??= nodes.isNotEmpty ? nodes.first : null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Imported ${nodes.length} nodes from subscription.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Subscription error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _generateWarpNode() async {
+    setState(() => _isBusy = true);
+    try {
+      final warpNode = await WarpService.registerFreeWarp();
+      if (mounted) {
+        setState(() {
+          _nodes.insert(0, warpNode);
+          _selectedNode = warpNode;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Cloudflare WARP config generated!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('WARP generation failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
     }
   }
 
@@ -104,10 +183,25 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('V2Core Client'),
         actions: [
+          if (_isBusy)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+            ),
+          IconButton(
+            tooltip: 'Generate Free WARP',
+            icon: const Icon(Icons.bolt),
+            onPressed: _isBusy ? null : _generateWarpNode,
+          ),
+          IconButton(
+            tooltip: 'Add Subscription URL (https://)',
+            icon: const Icon(Icons.link),
+            onPressed: _isBusy ? null : _showSubscriptionDialog,
+          ),
           IconButton(
             tooltip: 'Import from Clipboard',
             icon: const Icon(Icons.content_paste_go),
-            onPressed: _importFromClipboard,
+            onPressed: _isBusy ? null : _importFromClipboard,
           ),
           IconButton(
             tooltip: 'Ping All Nodes',
